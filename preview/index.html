@@ -1,0 +1,1350 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0b0705">
+<title>Fireplace PREVIEW</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #070403; overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    -webkit-user-select: none; user-select: none;
+    -webkit-touch-callout: none;
+    overscroll-behavior: none;
+  }
+  body.idle, body.idle * { cursor: none !important; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+  #hud {
+    position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    display: flex; align-items: center; gap: 14px;
+    padding: 10px 14px;
+    max-width: calc(100vw - 24px);
+    border-radius: 22px;
+    background: linear-gradient(180deg, rgba(40, 26, 18, 0.62), rgba(18, 11, 8, 0.66));
+    -webkit-backdrop-filter: blur(18px) saturate(1.3); backdrop-filter: blur(18px) saturate(1.3);
+    border: 1px solid rgba(255, 214, 170, 0.16);
+    box-shadow: 0 10px 40px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255, 230, 200, 0.08);
+    color: #f6e6d2;
+    transition: opacity .6s ease, transform .6s ease;
+    z-index: 5;
+  }
+  #hud.hidden { opacity: 0; transform: translateX(-50%) translateY(24px); pointer-events: none; }
+
+  .ctl { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+  .sep { width: 1px; height: 30px; background: rgba(255, 220, 180, 0.14); flex: none; }
+  .lbl { font-size: 14px; font-weight: 600; letter-spacing: .2px; white-space: nowrap; color: #f3dcc2; }
+  .ico { width: 22px; height: 22px; flex: none; display: block; }
+  .ico.small { width: 16px; height: 16px; opacity: .75; }
+
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: clamp(110px, 18vw, 220px); height: 44px; margin: 0; background: transparent; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-runnable-track {
+    height: 8px; border-radius: 8px;
+    background: linear-gradient(90deg, #7a2a10, #e0641c, #ffc35a);
+    box-shadow: inset 0 1px 2px rgba(0,0,0,.5);
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 30px; height: 30px; margin-top: -11px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #fff6e0, #ffd28a 55%, #f09a3a);
+    border: 2px solid rgba(255,255,255,.55);
+    box-shadow: 0 2px 8px rgba(0,0,0,.55), 0 0 14px rgba(255, 160, 60, .55);
+  }
+  input[type=range]::-moz-range-track { height: 8px; border-radius: 8px; background: linear-gradient(90deg, #7a2a10, #e0641c, #ffc35a); }
+  input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: #ffd28a; border: 2px solid rgba(255,255,255,.55); }
+
+  button {
+    font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer;
+    touch-action: manipulation;
+  }
+  .toggle { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 4px; border-radius: 14px; }
+  .switch {
+    position: relative; width: 50px; height: 30px; border-radius: 30px; flex: none;
+    background: rgba(255, 235, 210, 0.16);
+    box-shadow: inset 0 1px 3px rgba(0,0,0,.45);
+    transition: background .25s ease;
+  }
+  .switch::after {
+    content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px; border-radius: 50%;
+    background: #f4eadc; box-shadow: 0 2px 5px rgba(0,0,0,.45);
+    transition: transform .25s ease;
+  }
+  .toggle[aria-checked="true"] .switch { background: linear-gradient(90deg, #f08a2a, #ffc15a); }
+  .toggle[aria-checked="true"] .switch::after { transform: translateX(20px); }
+  .toggle[aria-checked="true"] .lbl { color: #ffe3b8; }
+  .state { font-size: 12px; font-weight: 700; min-width: 24px; text-align: left; opacity: .8; }
+
+  .btn {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    min-width: 44px; height: 44px; padding: 0 10px; border-radius: 14px;
+    background: rgba(255, 235, 210, 0.08);
+    border: 1px solid rgba(255, 220, 180, 0.10);
+  }
+  .btn:active, .toggle:active { background: rgba(255, 235, 210, 0.18); }
+  .btn svg { width: 22px; height: 22px; }
+
+  #badge {
+    position: fixed; top: max(10px, env(safe-area-inset-top)); right: 12px;
+    font-size: 11px; font-weight: 800; letter-spacing: 1px;
+    padding: 3px 8px; border-radius: 8px;
+    background: rgba(255, 101, 119, 0.85); color: #fff;
+    transition: opacity .6s ease; z-index: 4; pointer-events: none;
+  }
+  body.idle #badge { opacity: 0; }
+
+  #fsHint {
+    position: fixed; left: 50%; top: 18%; transform: translateX(-50%);
+    padding: 10px 16px; border-radius: 14px; font-size: 15px;
+    background: rgba(20, 12, 8, 0.8); color: #f6e6d2; border: 1px solid rgba(255, 214, 170, 0.2);
+    opacity: 0; transition: opacity .4s; pointer-events: none; z-index: 6; text-align: center; max-width: 80vw;
+  }
+  #fsHint.show { opacity: 1; }
+
+  @media (max-width: 820px) {
+    #hud { gap: 8px; padding: 8px 10px; }
+    .lbl { font-size: 13px; }
+    .sep { display: none; }
+    input[type=range] { width: clamp(90px, 16vw, 150px); }
+  }
+  @media (max-width: 600px) {
+    #hud { flex-wrap: wrap; justify-content: center; width: calc(100vw - 20px); }
+    .hide-narrow { display: none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="Animated fireplace"></canvas>
+<span id="badge">PREVIEW</span>
+
+<div id="hud" role="toolbar" aria-label="Fireplace controls">
+  <div class="ctl">
+    <svg class="ico small" viewBox="0 0 24 24" aria-hidden="true"><path fill="#d98a4a" d="M12 3c1 3-2 4.5-2 7a2 2 0 0 0 4 0c0-.8-.2-1.4-.2-1.4C16 10.5 17 13 17 15a5 5 0 0 1-10 0c0-4 4-6.5 5-12z"/></svg>
+    <input id="flame" type="range" min="0" max="100" step="1" value="60" aria-label="Flame intensity">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#ffb347" d="M13.5 1.5c.6 3.4-1.6 5-2.6 7.2-.6 1.4-.3 2.8.6 3.6.2-1.3.8-2.2 1.8-3 .2 1.6 1.3 2.4 2.2 3.6.4-1 .3-2 .1-2.9 2.3 1.8 3.9 4.3 3.9 7A7.5 7.5 0 0 1 12 24a7.5 7.5 0 0 1-7.5-7c0-3.2 1.8-5.4 3.4-7.4C9.8 7.2 11.6 5 13.5 1.5z"/><path fill="#fff1b8" d="M12 13.5c.3 1.6-.9 2.3-1.3 3.4a2.6 2.6 0 1 0 4.9.6c0-1.6-1.2-2.4-1.6-4z"/></svg>
+    <span class="lbl hide-narrow">Flames</span>
+  </div>
+  <div class="sep"></div>
+  <button class="toggle" id="snowBtn" role="switch" aria-checked="false" aria-label="Falling snow">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><g stroke="#cfe6ff" stroke-width="1.8" stroke-linecap="round"><path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9.5 4.2 12 6.4l2.5-2.2M9.5 19.8 12 17.6l2.5 2.2M4 10.4l3.2-.6-.6-3.2M20 13.6l-3.2.6.6 3.2M4 13.6l3.2.6-.6 3.2M20 10.4l-3.2-.6.6-3.2"/></g></svg>
+    <span class="lbl">Snow</span>
+    <span class="switch" aria-hidden="true"></span>
+    <span class="state" id="snowState">Off</span>
+  </button>
+  <button class="toggle" id="emberBtn" role="switch" aria-checked="true" aria-label="Floating embers">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="17" r="2.2" fill="#ff9a3c"/><circle cx="14" cy="11" r="1.6" fill="#ffc46b"/><circle cx="11" cy="5" r="1.1" fill="#ffe2a0"/><circle cx="17" cy="18" r="1.2" fill="#ff7a2a"/></svg>
+    <span class="lbl hide-narrow">Embers</span>
+    <span class="switch" aria-hidden="true"></span>
+  </button>
+  <button class="toggle" id="soundBtn" role="switch" aria-checked="false" aria-label="Fire crackle sound">
+    <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="#f3dcc2" d="M4 9v6h4l5 4V5L8 9H4z"/><path id="sndWaves" stroke="#f3dcc2" stroke-width="1.8" fill="none" stroke-linecap="round" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" opacity="0"/><path id="sndMute" stroke="#f3dcc2" stroke-width="1.8" stroke-linecap="round" d="M16.5 9.5l5 5M21.5 9.5l-5 5"/></svg>
+    <span class="lbl hide-narrow">Crackle</span>
+    <span class="switch" aria-hidden="true"></span>
+  </button>
+  <div class="sep"></div>
+  <button class="btn" id="fsBtn" aria-label="Toggle full screen" title="Full screen">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path id="fsIcon" fill="none" stroke="#f3dcc2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+  </button>
+  <button class="btn" id="hideBtn" aria-label="Hide controls" title="Hide controls">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="#f3dcc2" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z" opacity=".9"/><circle cx="12" cy="12" r="2.5" fill="#f3dcc2"/><path stroke="#f3dcc2" stroke-width="2" stroke-linecap="round" d="M4 20 20 4"/></svg>
+  </button>
+</div>
+<div id="fsHint"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  // ---------- Preferences ----------
+  const K = 'fireplace-preview'; // PROMOTION: change to 'fireplace-v1'
+  const prefs = { flame: 0.6, snow: false, embers: true };
+  try {
+    const raw = localStorage.getItem(K);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (typeof p.flame === 'number' && isFinite(p.flame)) prefs.flame = Math.min(1, Math.max(0, p.flame));
+      if (typeof p.snow === 'boolean') prefs.snow = p.snow;
+      if (typeof p.embers === 'boolean') prefs.embers = p.embers;
+    }
+  } catch (e) { /* storage unavailable: use defaults */ }
+  function savePrefs() {
+    try { localStorage.setItem(K, JSON.stringify(prefs)); } catch (e) { /* ignore */ }
+  }
+
+  // ---------- Canvas setup ----------
+  const canvas = document.getElementById('scene');
+  let ctx = canvas.getContext('2d', { alpha: false });
+  let W = 0, H = 0, DPR = 1;
+  let L = null; // layout
+
+  function mulberry32(a) {
+    return function () {
+      a |= 0; a = a + 0x6D2B79F5 | 0;
+      let t = Math.imul(a ^ a >>> 15, 1 | a);
+      t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  function makeCanvas(w, h) {
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.ceil(w * DPR));
+    c.height = Math.max(1, Math.ceil(h * DPR));
+    const g = c.getContext('2d');
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    return [c, g];
+  }
+
+  // Soft glow sprites (drawn additively)
+  function glowSprite(stops) {
+    const s = 128;
+    const c = document.createElement('canvas');
+    c.width = c.height = s;
+    const g = c.getContext('2d');
+    const rg = g.createRadialGradient(s / 2, s / 2, 0, s / 2, s / 2, s / 2);
+    for (const [o, col] of stops) rg.addColorStop(o, col);
+    g.fillStyle = rg;
+    g.fillRect(0, 0, s, s);
+    return c;
+  }
+  const sprFire = glowSprite([[0, 'rgba(255,240,200,1)'], [0.18, 'rgba(255,190,80,0.85)'], [0.45, 'rgba(255,110,25,0.42)'], [0.75, 'rgba(190,45,8,0.12)'], [1, 'rgba(120,20,0,0)']]);
+  const sprCore = glowSprite([[0, 'rgba(255,255,235,1)'], [0.25, 'rgba(255,225,140,0.8)'], [0.6, 'rgba(255,150,40,0.3)'], [1, 'rgba(255,90,10,0)']]);
+  const sprEmber = glowSprite([[0, 'rgba(255,250,220,1)'], [0.2, 'rgba(255,200,90,0.9)'], [0.5, 'rgba(255,110,20,0.35)'], [1, 'rgba(255,60,0,0)']]);
+  const sprSmoke = glowSprite([[0, 'rgba(120,105,95,0.5)'], [0.5, 'rgba(90,80,75,0.22)'], [1, 'rgba(60,55,50,0)']]);
+  const sprSnow = glowSprite([[0, 'rgba(255,255,255,1)'], [0.45, 'rgba(235,242,255,0.85)'], [0.7, 'rgba(220,232,255,0.25)'], [1, 'rgba(210,225,255,0)']]);
+  const sprWarm = glowSprite([[0, 'rgba(255,170,80,1)'], [0.4, 'rgba(255,120,40,0.45)'], [1, 'rgba(255,80,10,0)']]);
+
+  // ---------- Layout ----------
+  function computeLayout() {
+    const portrait = H > W * 1.1;
+    const fw = portrait ? Math.min(W * 0.98, H * 0.62) : Math.min(W * 0.74, H * 1.25);
+    const fh = portrait ? Math.min(H * 0.62, fw * 1.15) : Math.min(H * 0.80, fw * 0.78);
+    const cx = W / 2;
+    const bottom = portrait ? H * 0.80 : H * 0.93;
+    const top = bottom - fh;
+    const left = cx - fw / 2, right = cx + fw / 2;
+    const pier = fw * 0.085;
+    const lintel = fh * 0.11;
+    const ox0 = left + pier, ox1 = right - pier;
+    const oy0 = top + lintel;
+    const floorY = bottom - fh * 0.035;
+    const inset = (ox1 - ox0) * 0.07;
+    L = {
+      fw, fh, cx, top, bottom, left, right, pier, lintel,
+      ox0, ox1, oy0, floorY,
+      bx0: ox0 + inset, bx1: ox1 - inset, by0: oy0 + fh * 0.06,
+      ow: ox1 - ox0,
+      grateY: floorY - fh * 0.075,
+      mantelY: top - fh * 0.055, mantelH: fh * 0.06,
+      hearthY: bottom, hearthH: Math.max(H - bottom, fh * 0.07) + fh * 0.02,
+      fireBase: floorY - fh * 0.10
+    };
+  }
+
+  // ---------- Static background (room, brick surround, firebox) ----------
+  let bg = null, glowMask = null;
+
+  function drawBricks(g, x0, y0, x1, y1, bw, bh, rng, base, mortar, shade) {
+    g.save();
+    g.beginPath(); g.rect(x0, y0, x1 - x0, y1 - y0); g.clip();
+    g.fillStyle = mortar;
+    g.fillRect(x0, y0, x1 - x0, y1 - y0);
+    const gap = Math.max(1.5, bh * 0.12);
+    let row = 0;
+    for (let y = y0; y < y1; y += bh, row++) {
+      const off = (row % 2) ? -bw / 2 : 0;
+      for (let x = x0 + off - bw; x < x1 + bw; x += bw) {
+        const v = rng();
+        const r = base[0] + (v - 0.5) * 26 * shade, gg = base[1] + (v - 0.5) * 18 * shade, b = base[2] + (v - 0.5) * 12 * shade;
+        const bx = x + gap / 2, by = y + gap / 2, bwid = bw - gap, bhei = bh - gap;
+        const grd = g.createLinearGradient(bx, by, bx, by + bhei);
+        grd.addColorStop(0, 'rgb(' + (r + 10 | 0) + ',' + (gg + 7 | 0) + ',' + (b + 4 | 0) + ')');
+        grd.addColorStop(1, 'rgb(' + Math.max(0, r - 12 | 0) + ',' + Math.max(0, gg - 8 | 0) + ',' + Math.max(0, b - 5 | 0) + ')');
+        g.fillStyle = grd;
+        g.fillRect(bx, by, bwid, bhei);
+        // subtle speckle
+        g.fillStyle = 'rgba(0,0,0,0.10)';
+        for (let k = 0; k < 3; k++) g.fillRect(bx + rng() * bwid, by + rng() * bhei, 1 + rng() * 3, 1 + rng() * 2);
+        g.fillStyle = 'rgba(255,220,180,0.05)';
+        g.fillRect(bx, by, bwid, 1);
+      }
+    }
+    g.restore();
+  }
+
+  function buildBackground() {
+    const rng = mulberry32(1337);
+    const [c, g] = makeCanvas(W, H);
+    // Room wall: dark warm plaster with faint texture
+    const wall = g.createRadialGradient(L.cx, L.floorY - L.fh * 0.2, L.fw * 0.2, L.cx, H * 0.5, Math.max(W, H) * 0.8);
+    wall.addColorStop(0, '#241710');
+    wall.addColorStop(0.55, '#140d09');
+    wall.addColorStop(1, '#070403');
+    g.fillStyle = wall;
+    g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(255,200,150,0.015)';
+    for (let i = 0; i < 900; i++) g.fillRect(rng() * W, rng() * H, 1 + rng() * 2, 1 + rng() * 2);
+
+    // Floorboards below hearth line (room floor) – dark wood
+    const roomFloorY = L.bottom + L.fh * 0.06;
+    if (roomFloorY < H) {
+      const fg = g.createLinearGradient(0, roomFloorY, 0, H);
+      fg.addColorStop(0, '#1c110b'); fg.addColorStop(1, '#0b0604');
+      g.fillStyle = fg; g.fillRect(0, roomFloorY, W, H - roomFloorY);
+    }
+
+    // Hearth slab
+    const hx0 = L.left - L.fw * 0.07, hx1 = L.right + L.fw * 0.07;
+    const hy0 = L.bottom - L.fh * 0.005, hy1 = Math.min(H, L.bottom + L.fh * 0.075);
+    const hg = g.createLinearGradient(0, hy0, 0, hy1);
+    hg.addColorStop(0, '#4a3d34'); hg.addColorStop(0.35, '#3a2f28'); hg.addColorStop(1, '#1e1713');
+    g.fillStyle = hg;
+    g.fillRect(hx0, hy0, hx1 - hx0, hy1 - hy0);
+    // slab joints
+    g.strokeStyle = 'rgba(0,0,0,0.35)'; g.lineWidth = Math.max(1, L.fw * 0.002);
+    const slabs = 5;
+    for (let i = 1; i < slabs; i++) {
+      const x = hx0 + (hx1 - hx0) * i / slabs;
+      g.beginPath(); g.moveTo(x, hy0); g.lineTo(x, hy1); g.stroke();
+    }
+    g.fillStyle = 'rgba(255,220,190,0.10)'; g.fillRect(hx0, hy0, hx1 - hx0, Math.max(1, L.fh * 0.004));
+    // hearth front face shadow
+    g.fillStyle = 'rgba(0,0,0,0.45)'; g.fillRect(hx0, hy1 - Math.max(2, L.fh * 0.012), hx1 - hx0, Math.max(2, L.fh * 0.012));
+
+    // Brick surround
+    const bw = L.fw * 0.062, bh = L.fh * 0.052;
+    // shadow behind surround
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,0.8)'; g.shadowBlur = L.fw * 0.04; g.shadowOffsetY = L.fh * 0.01;
+    g.fillStyle = '#1a110d'; g.fillRect(L.left, L.top, L.fw, L.bottom - L.top);
+    g.restore();
+    drawBricks(g, L.left, L.top, L.right, L.bottom, bw, bh, rng, [92, 50, 36], '#2a1d17', 1);
+
+    // Firebox opening
+    const ow = L.ox1 - L.ox0;
+    g.save();
+    g.beginPath(); g.rect(L.ox0, L.oy0, ow, L.floorY - L.oy0 + L.fh * 0.035); g.clip();
+    // back wall bricks (sooty)
+    drawBricks(g, L.bx0, L.by0, L.bx1, L.floorY, bw * 0.8, bh * 0.8, rng, [40, 26, 21], '#120c0a', 0.7);
+    // side walls in perspective
+    const sideG1 = g.createLinearGradient(L.ox0, 0, L.bx0, 0);
+    sideG1.addColorStop(0, '#2a1c16'); sideG1.addColorStop(1, '#0e0907');
+    g.fillStyle = sideG1;
+    g.beginPath(); g.moveTo(L.ox0, L.oy0); g.lineTo(L.bx0, L.by0); g.lineTo(L.bx0, L.floorY); g.lineTo(L.ox0, L.floorY + L.fh * 0.035); g.closePath(); g.fill();
+    const sideG2 = g.createLinearGradient(L.ox1, 0, L.bx1, 0);
+    sideG2.addColorStop(0, '#2a1c16'); sideG2.addColorStop(1, '#0e0907');
+    g.fillStyle = sideG2;
+    g.beginPath(); g.moveTo(L.ox1, L.oy0); g.lineTo(L.bx1, L.by0); g.lineTo(L.bx1, L.floorY); g.lineTo(L.ox1, L.floorY + L.fh * 0.035); g.closePath(); g.fill();
+    // top of opening (lintel underside) shadow
+    const topG = g.createLinearGradient(0, L.oy0, 0, L.by0);
+    topG.addColorStop(0, '#1a100c'); topG.addColorStop(1, '#080504');
+    g.fillStyle = topG;
+    g.beginPath(); g.moveTo(L.ox0, L.oy0); g.lineTo(L.ox1, L.oy0); g.lineTo(L.bx1, L.by0); g.lineTo(L.bx0, L.by0); g.closePath(); g.fill();
+    // soot gradient: darker toward the top
+    const soot = g.createLinearGradient(0, L.oy0, 0, L.oy0 + (L.floorY - L.oy0) * 0.7);
+    soot.addColorStop(0, 'rgba(0,0,0,0.75)'); soot.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = soot; g.fillRect(L.ox0, L.oy0, ow, L.floorY - L.oy0);
+    // firebox floor
+    const flG = g.createLinearGradient(0, L.floorY, 0, L.floorY + L.fh * 0.035);
+    flG.addColorStop(0, '#1a110d'); flG.addColorStop(1, '#0c0806');
+    g.fillStyle = flG; g.fillRect(L.ox0, L.floorY, ow, L.fh * 0.04);
+    // ash bed
+    g.fillStyle = 'rgba(90,80,72,0.18)';
+    g.beginPath(); g.ellipse(L.cx, L.floorY + L.fh * 0.004, ow * 0.36, L.fh * 0.018, 0, 0, Math.PI * 2); g.fill();
+    g.restore();
+
+    // Inner edge shadow around opening (depth)
+    g.save();
+    g.beginPath(); g.rect(L.ox0, L.oy0, ow, L.floorY - L.oy0 + L.fh * 0.035); g.clip();
+    g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = L.fw * 0.012;
+    g.strokeRect(L.ox0, L.oy0, ow, L.floorY - L.oy0 + L.fh * 0.035);
+    g.restore();
+    // surround bevel highlight
+    g.strokeStyle = 'rgba(255,200,150,0.07)'; g.lineWidth = 1.5;
+    g.strokeRect(L.left + 1, L.top + 1, L.fw - 2, L.bottom - L.top - 2);
+
+    // Mantel shelf (wood)
+    const mx0 = L.left - L.fw * 0.045, mx1 = L.right + L.fw * 0.045;
+    const my0 = L.mantelY, mh = L.mantelH;
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,0.7)'; g.shadowBlur = mh * 0.8; g.shadowOffsetY = mh * 0.35;
+    const mg = g.createLinearGradient(0, my0, 0, my0 + mh);
+    mg.addColorStop(0, '#5a3822'); mg.addColorStop(0.25, '#6e4529'); mg.addColorStop(0.7, '#4a2c1a'); mg.addColorStop(1, '#2c190e');
+    g.fillStyle = mg;
+    roundRect(g, mx0, my0, mx1 - mx0, mh, mh * 0.18); g.fill();
+    g.restore();
+    g.save();
+    roundRect(g, mx0, my0, mx1 - mx0, mh, mh * 0.18); g.clip();
+    g.strokeStyle = 'rgba(30,15,8,0.25)'; g.lineWidth = 1;
+    for (let i = 0; i < 7; i++) {
+      const y = my0 + mh * (0.15 + i * 0.11);
+      g.beginPath();
+      for (let x = mx0; x <= mx1; x += 12) g.lineTo(x, y + Math.sin(x * 0.02 + i) * mh * 0.04);
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(255,210,160,0.18)'; g.fillRect(mx0, my0, mx1 - mx0, Math.max(1, mh * 0.08));
+    g.restore();
+
+    // vignette
+    const vg = g.createRadialGradient(L.cx, H * 0.55, Math.min(W, H) * 0.45, L.cx, H * 0.55, Math.max(W, H) * 0.78);
+    vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)');
+    g.fillStyle = vg; g.fillRect(0, 0, W, H);
+
+    bg = c;
+
+    // Glow mask: white where firelight can land (surround bricks, mantel, hearth), transparent in opening & room
+    const [mc, mg2] = makeCanvas(W, H);
+    mg2.fillStyle = '#fff';
+    mg2.fillRect(L.left, L.top, L.fw, L.bottom - L.top);
+    mg2.fillRect(mx0, my0, mx1 - mx0, mh);
+    mg2.fillRect(hx0, hy0, hx1 - hx0, hy1 - hy0);
+    mg2.globalCompositeOperation = 'destination-out';
+    mg2.fillRect(L.ox0, L.oy0, ow, L.floorY - L.oy0 + L.fh * 0.035);
+    glowMask = mc;
+  }
+
+  function roundRect(g, x, y, w, h, r) {
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.arcTo(x + w, y, x + w, y + h, r);
+    g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r);
+    g.arcTo(x, y, x + w, y, r);
+    g.closePath();
+  }
+
+  // ---------- Logs & grate (pre-rendered) ----------
+  let logsBack = null, logsFront = null, grateLayer = null, logGlowSpots = [];
+
+  function drawLog(g, x1, y1, x2, y2, r, rng, opts) {
+    opts = opts || {};
+    const dx = x2 - x1, dy = y2 - y1;
+    const len = Math.hypot(dx, dy);
+    const ang = Math.atan2(dy, dx);
+    g.save();
+    g.translate(x1, y1);
+    g.rotate(ang);
+    // shadow
+    g.save();
+    g.shadowColor = 'rgba(0,0,0,0.7)'; g.shadowBlur = r * 0.8; g.shadowOffsetY = r * 0.35;
+    g.fillStyle = '#120b08';
+    roundRect(g, 0, -r, len, r * 2, r * 0.9); g.fill();
+    g.restore();
+    // body: charred bark with cylindrical shading
+    g.save();
+    roundRect(g, 0, -r, len, r * 2, r * 0.9); g.clip();
+    const bg1 = g.createLinearGradient(0, -r, 0, r);
+    bg1.addColorStop(0, '#2a1a12');
+    bg1.addColorStop(0.28, '#4a2f20');
+    bg1.addColorStop(0.5, '#3a2418');
+    bg1.addColorStop(0.8, '#1d120c');
+    bg1.addColorStop(1, '#0d0806');
+    g.fillStyle = bg1; g.fillRect(0, -r, len, r * 2);
+    // charred black patches
+    for (let i = 0; i < 14; i++) {
+      const px = rng() * len, py = (rng() - 0.5) * r * 2;
+      const rg = g.createRadialGradient(px, py, 0, px, py, r * (0.4 + rng() * 0.9));
+      rg.addColorStop(0, 'rgba(5,3,2,' + (0.35 + rng() * 0.4) + ')'); rg.addColorStop(1, 'rgba(5,3,2,0)');
+      g.fillStyle = rg; g.beginPath(); g.arc(px, py, r * 1.3, 0, Math.PI * 2); g.fill();
+    }
+    // bark ridges
+    for (let i = 0; i < 16; i++) {
+      const y = -r + rng() * r * 2;
+      g.strokeStyle = rng() < 0.5 ? 'rgba(0,0,0,0.45)' : 'rgba(120,80,50,0.18)';
+      g.lineWidth = 0.8 + rng() * r * 0.08;
+      g.beginPath();
+      const sx = rng() * len * 0.3, ex = sx + len * (0.3 + rng() * 0.7);
+      for (let x = sx; x <= ex; x += 6) g.lineTo(x, y + Math.sin(x * 0.05 + i) * r * 0.06 + Math.sin(x * 0.013 + i * 2) * r * 0.08);
+      g.stroke();
+    }
+    // bark scales
+    for (let i = 0; i < 40; i++) {
+      const px = rng() * len, py = (rng() - 0.5) * r * 1.9;
+      g.fillStyle = 'rgba(0,0,0,' + (0.15 + rng() * 0.25) + ')';
+      g.beginPath(); g.ellipse(px, py, r * (0.15 + rng() * 0.25), r * (0.05 + rng() * 0.08), 0, 0, Math.PI * 2); g.fill();
+    }
+    // top rim light
+    g.fillStyle = 'rgba(255,190,130,0.10)'; g.fillRect(0, -r, len, r * 0.12);
+    g.restore();
+
+    // glowing cracks
+    const cracks = opts.cracks == null ? 3 : opts.cracks;
+    for (let i = 0; i < cracks; i++) {
+      const cxp = len * (0.15 + rng() * 0.7);
+      const cyp = (rng() - 0.5) * r * 1.1;
+      const cl = len * (0.08 + rng() * 0.16);
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      g.strokeStyle = 'rgba(255,110,25,0.55)'; g.lineWidth = r * 0.16; g.lineCap = 'round';
+      g.shadowColor = 'rgba(255,90,10,0.9)'; g.shadowBlur = r * 0.5;
+      g.beginPath();
+      g.moveTo(cxp - cl / 2, cyp + (rng() - 0.5) * r * 0.3);
+      g.quadraticCurveTo(cxp, cyp + (rng() - 0.5) * r * 0.5, cxp + cl / 2, cyp + (rng() - 0.5) * r * 0.3);
+      g.stroke();
+      g.strokeStyle = 'rgba(255,200,90,0.7)'; g.lineWidth = r * 0.05;
+      g.stroke();
+      g.restore();
+      const wx = x1 + Math.cos(ang) * cxp - Math.sin(ang) * cyp;
+      const wy = y1 + Math.sin(ang) * cxp + Math.cos(ang) * cyp;
+      logGlowSpots.push({ x: wx, y: wy, r: r * 1.6, ph: rng() * 6.28 });
+    }
+
+    // cut end (right side) with rings
+    if (opts.end !== false) {
+      const ex = len, er = r * 0.92;
+      const eg = g.createRadialGradient(ex - er * 0.2, -er * 0.2, er * 0.1, ex, 0, er);
+      eg.addColorStop(0, '#8a5a34'); eg.addColorStop(0.6, '#5e3a22'); eg.addColorStop(1, '#2a180e');
+      g.fillStyle = eg;
+      g.beginPath(); g.ellipse(ex, 0, r * 0.36, er, 0, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = 'rgba(30,15,8,0.45)'; g.lineWidth = Math.max(0.8, r * 0.04);
+      for (let k = 1; k <= 4; k++) {
+        g.beginPath(); g.ellipse(ex, 0, r * 0.36 * k / 5, er * k / 5, 0, 0, Math.PI * 2); g.stroke();
+      }
+      // charred rim
+      g.strokeStyle = 'rgba(10,6,4,0.8)'; g.lineWidth = r * 0.14;
+      g.beginPath(); g.ellipse(ex, 0, r * 0.36, er, 0, 0, Math.PI * 2); g.stroke();
+    }
+    g.restore();
+  }
+
+  function buildLogs() {
+    logGlowSpots = [];
+    const rng = mulberry32(4242);
+    const ow = L.ow;
+    const r = L.fh * 0.052;
+    const gy = L.grateY;
+    const cx = L.cx;
+
+    // back layer: logs lying across behind, plus a leaning log
+    let [cb, gb] = makeCanvas(W, H);
+    drawLog(gb, cx - ow * 0.33, gy - r * 2.3, cx + ow * 0.30, gy - r * 2.6, r * 0.95, rng, { cracks: 4 });
+    drawLog(gb, cx - ow * 0.22, gy - r * 0.4, cx + ow * 0.20, gy - r * 4.2, r * 0.8, rng, { cracks: 3 });
+    logsBack = cb;
+
+    // front layer
+    let [cf, gf] = makeCanvas(W, H);
+    drawLog(gf, cx - ow * 0.36, gy - r * 0.55, cx + ow * 0.34, gy - r * 0.95, r * 1.08, rng, { cracks: 4 });
+    drawLog(gf, cx + ow * 0.30, gy - r * 0.2, cx - ow * 0.05, gy - r * 2.0, r * 0.85, rng, { cracks: 2, end: true });
+    logsFront = cf;
+
+    // grate: iron bars and legs
+    let [cg, gg] = makeCanvas(W, H);
+    const iron = gg.createLinearGradient(0, gy - r, 0, L.floorY);
+    iron.addColorStop(0, '#3a3a3e'); iron.addColorStop(0.4, '#1c1c1f'); iron.addColorStop(1, '#0a0a0c');
+    const barH = Math.max(3, L.fh * 0.012);
+    // legs
+    gg.fillStyle = iron;
+    const legW = Math.max(4, ow * 0.012);
+    for (const lx of [cx - ow * 0.30, cx + ow * 0.30]) {
+      gg.fillRect(lx - legW / 2, gy, legW, L.floorY - gy + L.fh * 0.004);
+      // feet
+      gg.beginPath(); gg.ellipse(lx, L.floorY + L.fh * 0.004, legW * 1.4, legW * 0.5, 0, 0, Math.PI * 2); gg.fill();
+    }
+    // horizontal front rail
+    gg.fillStyle = iron;
+    roundRect(gg, cx - ow * 0.37, gy + r * 0.55, ow * 0.74, barH * 1.3, barH * 0.6); gg.fill();
+    gg.fillStyle = 'rgba(200,200,210,0.12)';
+    gg.fillRect(cx - ow * 0.37, gy + r * 0.55, ow * 0.74, Math.max(1, barH * 0.3));
+    // vertical front bars (andirons-like)
+    const nb = 9;
+    for (let i = 0; i < nb; i++) {
+      const x = cx - ow * 0.34 + (ow * 0.68) * i / (nb - 1);
+      gg.fillStyle = iron;
+      roundRect(gg, x - barH * 0.45, gy + r * 0.2, barH * 0.9, r * 1.6, barH * 0.4); gg.fill();
+      gg.beginPath(); gg.arc(x, gy + r * 0.2, barH * 0.75, 0, Math.PI * 2); gg.fill();
+    }
+    // andiron finials at ends
+    for (const lx of [cx - ow * 0.37, cx + ow * 0.37]) {
+      gg.fillStyle = iron;
+      gg.fillRect(lx - legW * 0.45, gy - r * 1.6, legW * 0.9, r * 2.4 + (L.floorY - gy));
+      gg.beginPath(); gg.arc(lx, gy - r * 1.7, legW * 0.9, 0, Math.PI * 2); gg.fill();
+      gg.fillStyle = 'rgba(220,220,230,0.10)';
+      gg.beginPath(); gg.arc(lx - legW * 0.25, gy - r * 1.85, legW * 0.3, 0, Math.PI * 2); gg.fill();
+    }
+    grateLayer = cg;
+  }
+
+  // ---------- Coals ----------
+  let coals = [];
+  function buildCoals() {
+    const rng = mulberry32(777);
+    coals = [];
+    const ow = L.ow;
+    const n = Math.round(Math.min(90, Math.max(40, ow / 9)));
+    for (let i = 0; i < n; i++) {
+      const u = rng() * 2 - 1;
+      const x = L.cx + u * ow * 0.33 * (0.6 + rng() * 0.4);
+      const y = L.grateY + (rng() - 0.35) * L.fh * 0.035 + Math.abs(u) * L.fh * 0.004;
+      coals.push({
+        x, y,
+        r: L.fh * (0.010 + rng() * 0.014),
+        ph: rng() * 6.28,
+        sp: 0.6 + rng() * 1.4,
+        depth: Math.abs(u)
+      });
+    }
+  }
+
+  // ---------- Flames ----------
+  // Each tongue is a chain of glowing blobs rising along a noisy path.
+  let tongues = [];
+  function buildTongues() {
+    const rng = mulberry32(99);
+    tongues = [];
+    const count = 11;
+    for (let i = 0; i < count; i++) {
+      const u = (i / (count - 1)) * 2 - 1;
+      tongues.push({
+        u,
+        x: L.cx + u * L.ow * 0.29,
+        seed: rng() * 100,
+        speed: 0.8 + rng() * 0.6,
+        size: 0.75 + rng() * 0.5,
+        hMul: 1 - Math.abs(u) * 0.45 + (rng() - 0.5) * 0.15,
+        phase: rng() * 6.28,
+        lean: (rng() - 0.5) * 0.25
+      });
+    }
+  }
+
+  // smooth value noise
+  function hash1(n) { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); }
+  function noise1(x) {
+    const i = Math.floor(x), f = x - i;
+    const u = f * f * (3 - 2 * f);
+    return hash1(i) * (1 - u) + hash1(i + 1) * u;
+  }
+  function fbm(x) { return noise1(x) * 0.6 + noise1(x * 2.03 + 17.3) * 0.3 + noise1(x * 4.11 + 5.1) * 0.1; }
+
+  // ---------- Particles ----------
+  const embers = [];
+  const smoke = [];
+  const sparks = []; // short-lived flame flecks
+  let snow = [];
+
+  function spawnEmber(intensity) {
+    const ow = L.ow;
+    const x = L.cx + (Math.random() * 2 - 1) * ow * 0.28;
+    embers.push({
+      x, y: L.fireBase - Math.random() * L.fh * 0.08,
+      vx: (Math.random() - 0.5) * L.fh * 0.02,
+      vy: -L.fh * (0.10 + Math.random() * 0.16) * (0.6 + intensity * 0.8),
+      life: 0, max: 2.2 + Math.random() * 3.0,
+      size: L.fh * (0.0022 + Math.random() * 0.0038),
+      ph: Math.random() * 6.28,
+      sw: 0.6 + Math.random() * 1.6,
+      amp: L.fh * (0.01 + Math.random() * 0.03)
+    });
+  }
+
+  function spawnSmoke() {
+    smoke.push({
+      x: L.cx + (Math.random() * 2 - 1) * L.ow * 0.18,
+      y: L.fireBase - L.fh * (0.25 + Math.random() * 0.1),
+      vx: (Math.random() - 0.5) * L.fh * 0.01,
+      vy: -L.fh * (0.05 + Math.random() * 0.04),
+      life: 0, max: 4 + Math.random() * 3,
+      size: L.fh * (0.04 + Math.random() * 0.04),
+      ph: Math.random() * 6.28
+    });
+  }
+
+  function buildSnow() {
+    snow = [];
+    const area = (W * H) / (1280 * 720);
+    const layers = [
+      { n: 70, s: 0.0016, v: 0.035, a: 0.35, blur: 0 },
+      { n: 45, s: 0.0028, v: 0.060, a: 0.55, blur: 0 },
+      { n: 18, s: 0.0050, v: 0.095, a: 0.75, blur: 1 }
+    ];
+    layers.forEach((ly, li) => {
+      const n = Math.round(ly.n * Math.max(0.6, Math.min(2.2, area)));
+      for (let i = 0; i < n; i++) {
+        snow.push({
+          x: Math.random() * W, y: Math.random() * H,
+          r: H * ly.s * (0.7 + Math.random() * 0.7),
+          v: H * ly.v * (0.75 + Math.random() * 0.5),
+          a: ly.a * (0.7 + Math.random() * 0.3),
+          ph: Math.random() * 6.28,
+          sw: 0.3 + Math.random() * 0.7,
+          amp: W * (0.004 + li * 0.004),
+          layer: li
+        });
+      }
+    });
+  }
+
+  // ---------- Resize ----------
+  function resize() {
+    W = Math.max(1, window.innerWidth);
+    H = Math.max(1, window.innerHeight);
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    computeLayout();
+    buildBackground();
+    buildLogs();
+    buildCoals();
+    buildTongues();
+    buildSnow();
+    embers.length = 0; smoke.length = 0;
+  }
+  window.addEventListener('resize', resize);
+  window.addEventListener('orientationchange', () => setTimeout(resize, 150));
+
+  // ---------- State ----------
+  let flameCur = prefs.flame;     // smoothed
+  let snowAmt = prefs.snow ? 1 : 0; // smoothed fade in/out
+  let emberAmt = prefs.embers ? 1 : 0;
+  let flicker = 1;
+  let t = 0, last = performance.now();
+  let emberAcc = 0, smokeAcc = 0;
+
+  // offscreen for glow mask compositing
+  let glowBuf = null, glowBufCtx = null;
+  let flameBuf = null, flameBufCtx = null;
+  function ensureFlameBuf() {
+    if (!flameBuf || flameBuf.width !== canvas.width || flameBuf.height !== canvas.height) {
+      flameBuf = document.createElement('canvas');
+      flameBuf.width = canvas.width; flameBuf.height = canvas.height;
+      flameBufCtx = flameBuf.getContext('2d');
+    }
+  }
+  function ensureGlowBuf() {
+    if (!glowBuf || glowBuf.width !== canvas.width || glowBuf.height !== canvas.height) {
+      glowBuf = document.createElement('canvas');
+      glowBuf.width = canvas.width; glowBuf.height = canvas.height;
+      glowBufCtx = glowBuf.getContext('2d');
+    }
+  }
+
+  function flameShape(x, baseY, w, h, tt, seed, lean, wob) {
+    const steps = 18;
+    const Lp = [], Rp = [];
+    for (let s = 0; s <= steps; s++) {
+      const u = s / steps;
+      // profile: rounded base, full belly low down, long taper to a pointed tip
+      let prof = Math.pow(1 - u, 0.62) * Math.min(1, 0.55 + u * 3.2);
+      // licking notches along the edges, stronger higher up
+      const lickL = 1 + wob * u * (fbm(tt * 1.6 + seed + u * 3.5) - 0.5) * 1.6;
+      const lickR = 1 + wob * u * (fbm(tt * 1.6 + seed + 50 + u * 3.5) - 0.5) * 1.6;
+      // centreline sway: gentle at the base, whips at the tip
+      const sway = ((fbm(tt * 0.8 + seed * 0.7 + u * 1.6) - 0.5) * 2.0
+                 + (fbm(tt * 1.5 + seed * 1.1 + u * 3.2 + 20) - 0.5) * 0.8) * w * 1.1 * Math.pow(u, 1.5);
+      const cx = x + sway + lean * u * u * h * 0.35;
+      const y = baseY - u * h;
+      Lp.push([cx - w * 0.5 * prof * Math.max(0.25, lickL), y]);
+      Rp.push([cx + w * 0.5 * prof * Math.max(0.25, lickR), y]);
+    }
+    const p = new Path2D();
+    const smooth = (pts, move) => {
+      if (move) p.moveTo(pts[0][0], pts[0][1]); else p.lineTo(pts[0][0], pts[0][1]);
+      for (let i = 1; i < pts.length - 1; i++) {
+        const mx = (pts[i][0] + pts[i + 1][0]) / 2, my = (pts[i][1] + pts[i + 1][1]) / 2;
+        p.quadraticCurveTo(pts[i][0], pts[i][1], mx, my);
+      }
+      const e = pts[pts.length - 1];
+      p.lineTo(e[0], e[1]);
+    };
+    smooth(Lp, true);
+    Rp.reverse();
+    smooth(Rp, false);
+    // rounded base
+    p.quadraticCurveTo(x, baseY + w * 0.25, Lp[0][0], Lp[0][1]);
+    p.closePath();
+    return p;
+  }
+
+  function flameGradient(baseY, h, stops) {
+    const g = ctx.createLinearGradient(0, baseY + h * 0.05, 0, baseY - h);
+    for (const [o, c] of stops) g.addColorStop(o, c);
+    return g;
+  }
+
+  function drawFlames(intensity) {
+    const fh = L.fh;
+    const baseY = L.fireBase + fh * 0.035;
+    const maxH = fh * (0.05 + 0.52 * Math.pow(intensity, 0.8));
+    const widthScale = 0.6 + 0.4 * intensity;
+    const vis = 0.25 + 0.75 * Math.min(1, intensity * 1.6); // flames fade toward embers at very low
+
+    ensureFlameBuf();
+    const mainCtx = ctx;
+    ctx = flameBufCtx;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, flameBuf.width, flameBuf.height);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.ox0, L.oy0, L.ox1 - L.ox0, L.floorY - L.oy0 + fh * 0.035);
+    ctx.clip();
+
+    // broad warm base glow
+    ctx.globalCompositeOperation = 'lighter';
+    const glowR = L.ow * (0.30 + 0.12 * intensity);
+    ctx.globalAlpha = (0.22 + 0.40 * intensity) * flicker;
+    ctx.drawImage(sprWarm, L.cx - glowR, baseY - glowR * 0.8, glowR * 2, glowR * 1.35);
+    ctx.globalAlpha = 1;
+
+    const layers = [
+      { // outer deep amber/red body
+        wMul: 1.55, hMul: 1.00, comp: 'lighter', alpha: 0.85, wob: 0.9, skip: 0,
+        stops: [[0, 'rgba(255,110,20,0.85)'], [0.35, 'rgba(230,65,10,0.7)'], [0.7, 'rgba(165,30,5,0.38)'], [1, 'rgba(110,15,0,0)']]
+      },
+      { // rich orange
+        wMul: 1.10, hMul: 0.84, comp: 'lighter', alpha: 0.95, wob: 0.8, skip: 0,
+        stops: [[0, 'rgba(255,170,50,0.95)'], [0.4, 'rgba(255,115,18,0.8)'], [0.8, 'rgba(215,55,6,0.35)'], [1, 'rgba(160,30,0,0)']]
+      },
+      { // warm yellow
+        wMul: 0.70, hMul: 0.62, comp: 'lighter', alpha: 0.8, wob: 0.6, skip: 0.85,
+        stops: [[0, 'rgba(255,225,120,0.85)'], [0.45, 'rgba(255,185,60,0.6)'], [0.85, 'rgba(255,130,25,0.2)'], [1, 'rgba(255,100,10,0)']]
+      },
+      { // white-gold inner core
+        wMul: 0.38, hMul: 0.36, comp: 'lighter', alpha: 0.85, wob: 0.4, skip: 0.6,
+        stops: [[0, 'rgba(255,250,215,0.9)'], [0.5, 'rgba(255,225,140,0.55)'], [1, 'rgba(255,180,60,0)']]
+      }
+    ];
+
+    // broad connected flame sheet so the fire reads as one body
+    {
+      const sheetH = maxH * (0.55 + 0.1 * fbm(t * 0.9));
+      const x0 = L.cx - L.ow * 0.31, x1 = L.cx + L.ow * 0.31;
+      const pth = new Path2D();
+      pth.moveTo(x0, baseY + fh * 0.02);
+      const N = 26;
+      for (let i = 0; i <= N; i++) {
+        const u = i / N;
+        const x = x0 + (x1 - x0) * u;
+        const env = Math.sin(Math.PI * u) ** 0.6;
+        const jag = 0.55 + 0.45 * fbm(t * 1.1 + u * 5.0) * 1.4;
+        const y = baseY - sheetH * env * jag;
+        pth.lineTo(x, y);
+      }
+      pth.lineTo(x1, baseY + fh * 0.02);
+      pth.closePath();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.8 * vis * flicker;
+      ctx.fillStyle = flameGradient(baseY, sheetH, [[0, 'rgba(255,140,35,0.9)'], [0.5, 'rgba(240,80,12,0.55)'], [1, 'rgba(150,25,0,0)']]);
+      ctx.fill(pth);
+    }
+
+    for (let li = 0; li < layers.length; li++) {
+      const ly = layers[li];
+      ctx.globalCompositeOperation = ly.comp;
+      for (let i = 0; i < tongues.length; i++) {
+        const tg = tongues[i];
+        if (Math.abs(tg.u) > ly.skip && ly.skip > 0) continue;
+        const tt = t * tg.speed;
+        const flick = 0.80 + 0.28 * fbm(tt * 1.2 + tg.seed) + 0.06 * Math.sin(tt * 5.3 + tg.phase);
+        const h = Math.max(2, maxH * tg.hMul * flick * ly.hMul);
+        const w = fh * 0.19 * tg.size * widthScale * ly.wMul * (1 - Math.abs(tg.u) * 0.25);
+        const x = tg.x + Math.sin(t * 0.6 + tg.phase) * fh * 0.006;
+        const path = flameShape(x, baseY, w, h, tt, tg.seed + li * 3.1, tg.lean, ly.wob);
+        ctx.globalAlpha = Math.min(1, ly.alpha * vis * flicker);
+        ctx.fillStyle = flameGradient(baseY, h, ly.stops);
+        ctx.fill(path);
+      }
+    }
+
+    // detached licking tips that break off and rise
+    if (intensity > 0.3) {
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = 0; i < tongues.length; i += 2) {
+        const tg = tongues[i];
+        const cyc = (t * 0.45 * tg.speed + tg.seed) % 1;
+        const hgt = maxH * tg.hMul;
+        const u = 0.85 + cyc * 0.35;
+        const n = (fbm(t * tg.speed * 0.8 + tg.seed * 0.7 + 1.8) - 0.5) * 2;
+        const x = tg.x + n * fh * 0.15 * 1.1 + tg.lean * hgt * 0.35;
+        const y = baseY - u * hgt;
+        const a = (1 - cyc) * Math.sin(Math.PI * Math.min(1, cyc * 3)) * 0.55 * (intensity - 0.3) / 0.7;
+        const w = fh * 0.022 * (1 - cyc * 0.5) * tg.size;
+        const h = w * 3.2;
+        if (a <= 0.01) continue;
+        const path = flameShape(x, y + h, w, h, t * tg.speed, tg.seed + 9, tg.lean, 0.6);
+        ctx.globalAlpha = Math.max(0, a);
+        ctx.fillStyle = flameGradient(y + h, h, [[0, 'rgba(255,150,40,0.7)'], [0.6, 'rgba(230,80,15,0.35)'], [1, 'rgba(160,30,0,0)']]);
+        ctx.fill(path);
+      }
+    }
+    ctx.restore();
+    ctx = mainCtx;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = 0.55;
+    ctx.filter = 'blur(' + Math.max(2, L.fh * 0.012).toFixed(1) + 'px)';
+    ctx.drawImage(flameBuf, 0, 0, W, H);
+    ctx.filter = 'none';
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.drawImage(flameBuf, 0, 0, W, H);
+    ctx.restore();
+  }
+
+  function drawCoals(intensity) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.ox0, L.oy0, L.ox1 - L.ox0, L.floorY - L.oy0 + L.fh * 0.035);
+    ctx.clip();
+    // bed glow
+    ctx.globalCompositeOperation = 'lighter';
+    const bedA = (0.25 + 0.45 * intensity) * flicker;
+    ctx.globalAlpha = bedA;
+    const bw = L.ow * 0.42, bh = L.fh * 0.10;
+    ctx.drawImage(sprWarm, L.cx - bw, L.grateY - bh * 0.9, bw * 2, bh * 2.2);
+
+    for (let i = 0; i < coals.length; i++) {
+      const c = coals[i];
+      const pulse = 0.55 + 0.45 * Math.sin(t * c.sp + c.ph) * Math.sin(t * c.sp * 0.37 + c.ph * 2.1);
+      const bright = (0.35 + 0.65 * intensity) * (0.55 + 0.45 * pulse);
+      // dark coal body
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#1a0c07';
+      ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r * 1.25, c.r * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+      // glowing core
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = Math.min(1, bright);
+      const rr = c.r * (1.6 + 0.6 * intensity);
+      ctx.drawImage(sprEmber, c.x - rr * 1.3, c.y - rr, rr * 2.6, rr * 2);
+      ctx.globalAlpha = Math.min(1, bright * 0.9);
+      ctx.fillStyle = bright > 0.7 ? '#ffd27a' : '#ff7a22';
+      ctx.beginPath(); ctx.ellipse(c.x, c.y, c.r * 0.7, c.r * 0.45, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawLogGlow(intensity) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < logGlowSpots.length; i++) {
+      const s = logGlowSpots[i];
+      const pulse = 0.6 + 0.4 * Math.sin(t * 1.7 + s.ph) * Math.sin(t * 0.9 + s.ph * 1.7);
+      ctx.globalAlpha = (0.15 + 0.45 * intensity) * pulse * flicker;
+      ctx.drawImage(sprWarm, s.x - s.r * 1.5, s.y - s.r, s.r * 3, s.r * 2);
+    }
+    ctx.restore();
+  }
+
+  function drawAmbientGlow(intensity) {
+    ensureGlowBuf();
+    const g = glowBufCtx;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, glowBuf.width, glowBuf.height);
+    g.setTransform(DPR, 0, 0, DPR, 0, 0);
+    g.globalCompositeOperation = 'source-over';
+    const fireY = L.fireBase - L.fh * 0.08 * intensity;
+    const R = L.fw * (0.55 + 0.25 * intensity);
+    const a = (0.16 + 0.42 * intensity) * flicker;
+    const rg = g.createRadialGradient(L.cx, fireY, L.fw * 0.05, L.cx, fireY, R);
+    rg.addColorStop(0, 'rgba(255,150,60,' + Math.min(1, a * 1.1) + ')');
+    rg.addColorStop(0.45, 'rgba(255,105,30,' + (a * 0.55) + ')');
+    rg.addColorStop(1, 'rgba(200,60,10,0)');
+    g.fillStyle = rg;
+    g.fillRect(0, 0, W, H);
+    // hearth pool of light
+    const hp = g.createRadialGradient(L.cx, L.bottom + L.fh * 0.02, 0, L.cx, L.bottom + L.fh * 0.02, L.fw * 0.55);
+    hp.addColorStop(0, 'rgba(255,140,55,' + (a * 0.7) + ')');
+    hp.addColorStop(1, 'rgba(255,90,20,0)');
+    g.save(); g.translate(0, L.bottom + L.fh * 0.02); g.scale(1, 0.28); g.translate(0, -(L.bottom + L.fh * 0.02));
+    g.fillStyle = hp; g.fillRect(0, 0, W, H * 3);
+    g.restore();
+    // interior walls get lit too: draw inside opening separately (unmasked)
+    g.globalCompositeOperation = 'destination-in';
+    g.drawImage(glowMask, 0, 0, W, H);
+    g.globalCompositeOperation = 'source-over';
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(glowBuf, 0, 0, W, H);
+    // light inside the firebox on back & side walls
+    ctx.beginPath();
+    ctx.rect(L.ox0, L.oy0, L.ox1 - L.ox0, L.floorY - L.oy0 + L.fh * 0.035);
+    ctx.clip();
+    const ia = (0.10 + 0.30 * intensity) * flicker;
+    const ig = ctx.createRadialGradient(L.cx, L.fireBase, L.ow * 0.05, L.cx, L.fireBase, L.ow * 0.6);
+    ig.addColorStop(0, 'rgba(255,140,50,' + ia + ')');
+    ig.addColorStop(0.6, 'rgba(220,80,20,' + ia * 0.4 + ')');
+    ig.addColorStop(1, 'rgba(150,40,5,0)');
+    ctx.fillStyle = ig;
+    ctx.fillRect(L.ox0, L.oy0, L.ox1 - L.ox0, L.floorY - L.oy0 + L.fh * 0.035);
+    ctx.restore();
+
+    // room spill: faint warm light on the wall around the fireplace
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = (0.05 + 0.12 * intensity) * flicker;
+    const sr = Math.max(W, H) * 0.7;
+    ctx.drawImage(sprWarm, L.cx - sr, L.floorY - sr * 0.8, sr * 2, sr * 1.6);
+    ctx.restore();
+  }
+
+  function updateParticles(dt, intensity) {
+    // embers
+    const target = emberAmt * (6 + 46 * intensity);
+    emberAcc += dt * target;
+    while (emberAcc >= 1) { emberAcc -= 1; if (embers.length < 260) spawnEmber(intensity); }
+    for (let i = embers.length - 1; i >= 0; i--) {
+      const e = embers[i];
+      e.life += dt;
+      if (e.life >= e.max || e.y < -20) { embers.splice(i, 1); continue; }
+      e.vy -= L.fh * 0.01 * dt; // slight acceleration upward (buoyancy)
+      e.y += e.vy * dt;
+      e.x += (e.vx + Math.sin(e.life * e.sw * 2 + e.ph) * e.amp * 1.2 + Math.sin(t * 0.5 + e.ph) * e.amp * 0.4) * dt;
+    }
+    // smoke
+    smokeAcc += dt * (0.8 + 1.6 * intensity);
+    while (smokeAcc >= 1) { smokeAcc -= 1; if (smoke.length < 30) spawnSmoke(); }
+    for (let i = smoke.length - 1; i >= 0; i--) {
+      const s = smoke[i];
+      s.life += dt;
+      if (s.life >= s.max) { smoke.splice(i, 1); continue; }
+      s.y += s.vy * dt;
+      s.x += (s.vx + Math.sin(s.life * 0.8 + s.ph) * L.fh * 0.015) * dt;
+      s.size += L.fh * 0.012 * dt;
+    }
+    // snow
+    const wind = Math.sin(t * 0.23) * 0.6 + Math.sin(t * 0.071 + 1.3) * 0.4;
+    for (let i = 0; i < snow.length; i++) {
+      const f = snow[i];
+      f.y += f.v * dt;
+      f.x += (wind * f.v * 0.45 + Math.sin(t * f.sw + f.ph) * f.amp * 0.8) * dt;
+      if (f.y - f.r * 2 > H) { f.y = -f.r * 2; f.x = Math.random() * W; }
+      if (f.x < -10) f.x += W + 20; else if (f.x > W + 10) f.x -= W + 20;
+    }
+  }
+
+  function drawSmoke(intensity) {
+    ctx.save();
+    for (let i = 0; i < smoke.length; i++) {
+      const s = smoke[i];
+      const k = s.life / s.max;
+      const a = Math.sin(Math.PI * k) * (0.10 + 0.12 * intensity);
+      ctx.globalAlpha = a;
+      ctx.drawImage(sprSmoke, s.x - s.size, s.y - s.size * 1.3, s.size * 2, s.size * 2.6);
+    }
+    ctx.restore();
+  }
+
+  function drawEmbers() {
+    if (emberAmt <= 0.01 && embers.length === 0) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < embers.length; i++) {
+      const e = embers[i];
+      const k = e.life / e.max;
+      const twinkle = 0.65 + 0.35 * Math.sin(e.life * 14 + e.ph);
+      const a = Math.min(1, k * 8) * Math.pow(1 - k, 1.2) * twinkle * emberAmt;
+      if (a <= 0.01) continue;
+      const r = e.size * (1 - k * 0.5);
+      ctx.globalAlpha = a * 0.55;
+      ctx.drawImage(sprEmber, e.x - r * 4, e.y - r * 4, r * 8, r * 8);
+      ctx.globalAlpha = a;
+      ctx.drawImage(sprEmber, e.x - r * 1.5, e.y - r * 1.5, r * 3, r * 3);
+    }
+    ctx.restore();
+  }
+
+  function drawSnow() {
+    if (snowAmt <= 0.01) return;
+    ctx.save();
+    for (let i = 0; i < snow.length; i++) {
+      const f = snow[i];
+      ctx.globalAlpha = f.a * snowAmt;
+      const r = f.layer === 2 ? f.r * 1.6 : f.r * 1.25;
+      ctx.drawImage(sprSnow, f.x - r, f.y - r, r * 2, r * 2);
+    }
+    ctx.restore();
+  }
+
+  function frame(now) {
+    let dt = (now - last) / 1000;
+    last = now;
+    if (!(dt > 0)) dt = 0.016;
+    dt = Math.min(dt, 0.05);
+    t += dt;
+
+    flameCur += (prefs.flame - flameCur) * Math.min(1, dt * 3.5);
+    snowAmt += ((prefs.snow ? 1 : 0) - snowAmt) * Math.min(1, dt * 1.5);
+    emberAmt += ((prefs.embers ? 1 : 0) - emberAmt) * Math.min(1, dt * 2.0);
+
+    flicker = 0.92 + 0.05 * Math.sin(t * 7.3) + 0.03 * Math.sin(t * 13.1 + 1.7) + 0.04 * (fbm(t * 3.1) - 0.5) * 2;
+    const intensity = flameCur;
+
+    updateParticles(dt, intensity);
+    if (sound.on) sound.update(dt, intensity);
+
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.globalAlpha = 1;
+    ctx.drawImage(bg, 0, 0, W, H);
+    drawAmbientGlow(intensity);
+    drawCoals(intensity);
+    ctx.drawImage(logsBack, 0, 0, W, H);
+    drawFlames(intensity);
+    ctx.drawImage(logsFront, 0, 0, W, H);
+    drawLogGlow(intensity);
+    ctx.drawImage(grateLayer, 0, 0, W, H);
+    drawSmoke(intensity);
+    drawEmbers();
+    drawSnow();
+
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- Sound (procedural crackle) ----------
+  const sound = {
+    on: false, ctx: null, master: null, nextCrackle: 0,
+    init() {
+      if (this.ctx) return true;
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+      const ac = new AC();
+      this.ctx = ac;
+      const master = ac.createGain();
+      master.gain.value = 0;
+      master.connect(ac.destination);
+      this.master = master;
+
+      // noise buffer (2 s)
+      const len = ac.sampleRate * 2;
+      const buf = ac.createBuffer(1, len, ac.sampleRate);
+      const d = buf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0;
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        // pink-ish noise
+        b0 = 0.99765 * b0 + w * 0.0990460;
+        b1 = 0.96300 * b1 + w * 0.2965164;
+        b2 = 0.57000 * b2 + w * 1.0526913;
+        d[i] = (b0 + b1 + b2 + w * 0.1848) * 0.2;
+      }
+      this.noiseBuf = buf;
+
+      // low rumble
+      const rumble = ac.createBufferSource();
+      rumble.buffer = buf; rumble.loop = true;
+      const lp = ac.createBiquadFilter();
+      lp.type = 'lowpass'; lp.frequency.value = 160; lp.Q.value = 0.8;
+      this.rumbleGain = ac.createGain();
+      this.rumbleGain.gain.value = 0.5;
+      rumble.connect(lp); lp.connect(this.rumbleGain); this.rumbleGain.connect(master);
+      rumble.start();
+      // slow rumble modulation
+      const lfo = ac.createOscillator();
+      lfo.frequency.value = 0.23;
+      const lfoG = ac.createGain(); lfoG.gain.value = 0.18;
+      lfo.connect(lfoG); lfoG.connect(this.rumbleGain.gain);
+      lfo.start();
+
+      // soft hiss of flames
+      const hiss = ac.createBufferSource();
+      hiss.buffer = buf; hiss.loop = true; hiss.playbackRate.value = 1.31;
+      const bp = ac.createBiquadFilter();
+      bp.type = 'bandpass'; bp.frequency.value = 1800; bp.Q.value = 0.5;
+      this.hissGain = ac.createGain();
+      this.hissGain.gain.value = 0.05;
+      hiss.connect(bp); bp.connect(this.hissGain); this.hissGain.connect(master);
+      hiss.start();
+      return true;
+    },
+    pop(intensity, big) {
+      const ac = this.ctx;
+      const now = ac.currentTime;
+      const src = ac.createBufferSource();
+      src.buffer = this.noiseBuf;
+      src.playbackRate.value = 0.8 + Math.random() * 0.8;
+      const f = ac.createBiquadFilter();
+      if (big) { f.type = 'lowpass'; f.frequency.value = 700 + Math.random() * 600; }
+      else { f.type = 'bandpass'; f.frequency.value = 1200 + Math.random() * 3500; f.Q.value = 1.2 + Math.random() * 2; }
+      const g = ac.createGain();
+      const dur = big ? 0.12 + Math.random() * 0.15 : 0.012 + Math.random() * 0.05;
+      const peak = (big ? 0.9 : 0.35) * (0.4 + Math.random() * 0.6) * (0.5 + intensity * 0.6);
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak), now + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+      src.connect(f); f.connect(g); g.connect(this.master);
+      const off = Math.random() * 1.5;
+      src.start(now, off, dur + 0.05);
+      src.stop(now + dur + 0.06);
+    },
+    update(dt, intensity) {
+      this.nextCrackle -= dt;
+      if (this.nextCrackle <= 0) {
+        const rate = 3 + 14 * intensity; // crackles per second
+        this.nextCrackle = -Math.log(1 - Math.random()) / rate;
+        try {
+          this.pop(intensity, false);
+          if (Math.random() < 0.06 + 0.08 * intensity) this.pop(intensity, true);
+        } catch (e) { /* ignore */ }
+      }
+      if (this.rumbleGain) this.rumbleGain.gain.setTargetAtTime(0.3 + 0.45 * intensity, this.ctx.currentTime, 0.3);
+    },
+    set(on) {
+      if (on) {
+        if (!this.init()) return false;
+        if (this.ctx.state === 'suspended') this.ctx.resume().catch(function () {});
+        this.master.gain.cancelScheduledValues(this.ctx.currentTime);
+        this.master.gain.setTargetAtTime(0.55, this.ctx.currentTime, 0.4);
+        this.on = true;
+      } else {
+        this.on = false;
+        if (this.ctx) this.master.gain.setTargetAtTime(0, this.ctx.currentTime, 0.2);
+      }
+      return true;
+    }
+  };
+
+  // ---------- HUD ----------
+  const hud = document.getElementById('hud');
+  const flameInput = document.getElementById('flame');
+  const snowBtn = document.getElementById('snowBtn');
+  const emberBtn = document.getElementById('emberBtn');
+  const soundBtn = document.getElementById('soundBtn');
+  const fsBtn = document.getElementById('fsBtn');
+  const hideBtn = document.getElementById('hideBtn');
+  const snowState = document.getElementById('snowState');
+  const fsHint = document.getElementById('fsHint');
+
+  let hudTimer = null;
+  let hudVisible = true;
+  let interacting = false;
+
+  function showHud() {
+    hudVisible = true;
+    hud.classList.remove('hidden');
+    document.body.classList.remove('idle');
+    scheduleHide();
+  }
+  function hideHud() {
+    hudVisible = false;
+    hud.classList.add('hidden');
+    document.body.classList.add('idle');
+    clearTimeout(hudTimer);
+  }
+  function scheduleHide() {
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(() => { if (!interacting) hideHud(); else scheduleHide(); }, 4000);
+  }
+
+  function syncControls() {
+    flameInput.value = Math.round(prefs.flame * 100);
+    snowBtn.setAttribute('aria-checked', String(prefs.snow));
+    snowState.textContent = prefs.snow ? 'On' : 'Off';
+    emberBtn.setAttribute('aria-checked', String(prefs.embers));
+    soundBtn.setAttribute('aria-checked', String(sound.on));
+    document.getElementById('sndWaves').setAttribute('opacity', sound.on ? '1' : '0');
+    document.getElementById('sndMute').setAttribute('opacity', sound.on ? '0' : '1');
+  }
+
+  flameInput.addEventListener('input', () => {
+    prefs.flame = Math.min(1, Math.max(0, Number(flameInput.value) / 100));
+    savePrefs();
+    showHud();
+  });
+  flameInput.addEventListener('pointerdown', () => { interacting = true; });
+  window.addEventListener('pointerup', () => { if (interacting) { interacting = false; scheduleHide(); } });
+  window.addEventListener('pointercancel', () => { interacting = false; scheduleHide(); });
+
+  snowBtn.addEventListener('click', () => { prefs.snow = !prefs.snow; savePrefs(); syncControls(); showHud(); });
+  emberBtn.addEventListener('click', () => { prefs.embers = !prefs.embers; savePrefs(); syncControls(); showHud(); });
+  soundBtn.addEventListener('click', () => { sound.set(!sound.on); syncControls(); showHud(); });
+  hideBtn.addEventListener('click', (e) => { e.stopPropagation(); hideHud(); });
+
+  function fsElement() { return document.fullscreenElement || document.webkitFullscreenElement || null; }
+  function hint(msg) {
+    fsHint.textContent = msg;
+    fsHint.classList.add('show');
+    clearTimeout(hint.t);
+    hint.t = setTimeout(() => fsHint.classList.remove('show'), 3500);
+  }
+  fsBtn.addEventListener('click', () => {
+    showHud();
+    const el = document.documentElement;
+    try {
+      if (fsElement()) {
+        (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      } else if (el.requestFullscreen) {
+        const p = el.requestFullscreen();
+        if (p && p.catch) p.catch(() => hint('Full screen isn’t available here. On iPad, add this page to the Home Screen for a full-screen view.'));
+      } else if (el.webkitRequestFullscreen) {
+        el.webkitRequestFullscreen();
+      } else {
+        hint('Full screen isn’t available here. On iPad, add this page to the Home Screen for a full-screen view.');
+      }
+    } catch (e) {
+      hint('Full screen isn’t available here.');
+    }
+  });
+  function onFsChange() {
+    const on = !!fsElement();
+    document.getElementById('fsIcon').setAttribute('d', on
+      ? 'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5'
+      : 'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5');
+  }
+  document.addEventListener('fullscreenchange', onFsChange);
+  document.addEventListener('webkitfullscreenchange', onFsChange);
+
+  // Reveal HUD on activity. A tap while hidden only reveals (doesn't hit controls).
+  let lastPointer = { x: -1, y: -1 };
+  window.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse' && Math.abs(e.clientX - lastPointer.x) < 2 && Math.abs(e.clientY - lastPointer.y) < 2) return;
+    lastPointer = { x: e.clientX, y: e.clientY };
+    if (e.pointerType === 'mouse' || hudVisible) showHud();
+  }, { passive: true });
+  window.addEventListener('pointerdown', (e) => {
+    if (!hudVisible) {
+      showHud();
+      // prevent the tap from activating a control underneath
+      if (hud.contains(e.target)) { e.preventDefault(); }
+    } else {
+      showHud();
+    }
+  }, { passive: false, capture: true });
+  window.addEventListener('keydown', (e) => {
+    showHud();
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      if (document.activeElement !== flameInput) {
+        prefs.flame = Math.min(1, Math.max(0, prefs.flame + (e.key === 'ArrowRight' ? 0.05 : -0.05)));
+        savePrefs(); syncControls();
+      }
+    } else if (e.key === 's' || e.key === 'S') { snowBtn.click(); }
+    else if (e.key === 'm' || e.key === 'M') { soundBtn.click(); }
+    else if (e.key === 'f' || e.key === 'F') { fsBtn.click(); }
+    else if (e.key === 'h' || e.key === 'H') { hideHud(); }
+  });
+
+  // Keep screen awake where supported (optional, best effort)
+  async function keepAwake() {
+    try { if (navigator.wakeLock && navigator.wakeLock.request) await navigator.wakeLock.request('screen'); } catch (e) { /* ignore */ }
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+
+  // ---------- Start ----------
+  resize();
+  syncControls();
+  showHud();
+  requestAnimationFrame(frame);
+  keepAwake();
+
+  window.Fireplace = {
+    get prefs() { return Object.assign({}, prefs); },
+    get key() { return K; },
+    get soundOn() { return sound.on; },
+    get hudVisible() { return hudVisible; },
+    counts() { return { embers: embers.length, snow: snow.length, coals: coals.length }; }
+  };
+})();
+</script>
+</body>
+</html>
