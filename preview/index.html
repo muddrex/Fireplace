@@ -130,6 +130,7 @@
 <canvas id="scene" aria-label="Animated fireplace"></canvas>
 <canvas id="fx" aria-hidden="true"></canvas>
 <img id="hearthSrc" src="hearth.jpg" alt="" hidden>
+<img id="hearthLitSrc" src="hearth-lit.jpg" alt="" hidden>
 <span id="badge">PREVIEW</span>
 
 <div id="hud" role="toolbar" aria-label="Fireplace controls">
@@ -191,6 +192,7 @@
   const fxCanvas = document.getElementById('fx');
   const fx = fxCanvas.getContext('2d');
   const hearthImg = document.getElementById('hearthSrc');
+  const hearthLitImg = document.getElementById('hearthLitSrc');
   const IMG_W = 1280, IMG_H = 720;
 
   let W = 0, H = 0, DPR = 1;
@@ -241,6 +243,7 @@
   'precision highp float;',
   'uniform sampler2D uPhoto;',
   'uniform sampler2D uMask;',
+  'uniform sampler2D uLit;',
   'uniform vec2 uRes;',
   'uniform vec2 uCover;',
   'uniform vec2 uOffset;',
@@ -260,11 +263,11 @@
   '  return mix(mix(a, b, u.x), mix(c, d, u.x), u.y);',
   '}',
   'const mat2 ROT = mat2(0.80, 0.60, -0.60, 0.80);',
-  'float fbm(vec2 p) {',
+  'float fbm3(vec2 p) {',
   '  float v = 0.0, a = 0.5;',
-  '  for (int i = 0; i < 6; i++) {',
+  '  for (int i = 0; i < 3; i++) {',
   '    v += a * vnoise(p);',
-  '    p = ROT * p * 2.03 + vec2(1.7, 9.2);',
+  '    p = ROT * p * 2.02 + vec2(1.7, 9.2);',
   '    a *= 0.5;',
   '  }',
   '  return v;',
@@ -273,19 +276,18 @@
   '  float v = 0.0, a = 0.5;',
   '  for (int i = 0; i < 4; i++) {',
   '    v += a * vnoise(p);',
-  '    p = ROT * p * 2.03 + vec2(1.7, 9.2);',
-  '    a *= 0.5;',
+  '    p = ROT * p * 2.02 + vec2(1.7, 9.2);',
+  '    a *= 0.46;',
   '  }',
   '  return v;',
   '}',
   'vec3 fireRamp(float t) {',
   '  t = clamp(t, 0.0, 1.0);',
-  '  vec3 c = mix(vec3(0.0), vec3(0.45, 0.03, 0.005), smoothstep(0.0, 0.18, t));',
-  '  c = mix(c, vec3(0.95, 0.16, 0.01), smoothstep(0.15, 0.40, t));',
-  '  c = mix(c, vec3(1.0, 0.42, 0.04), smoothstep(0.36, 0.62, t));',
-  '  c = mix(c, vec3(1.0, 0.70, 0.20), smoothstep(0.58, 0.82, t));',
-  '  c = mix(c, vec3(1.0, 0.92, 0.62), smoothstep(0.80, 0.96, t));',
-  '  c = mix(c, vec3(1.0, 0.99, 0.90), smoothstep(0.95, 1.0, t));',
+  '  vec3 c = mix(vec3(0.42, 0.08, 0.01), vec3(0.851, 0.220, 0.0), smoothstep(0.0, 0.22, t));',
+  '  c = mix(c, vec3(1.0, 0.549, 0.102), smoothstep(0.18, 0.48, t));',
+  '  c = mix(c, vec3(1.0, 0.78, 0.28), smoothstep(0.42, 0.70, t));',
+  '  c = mix(c, vec3(1.0, 0.851, 0.400), smoothstep(0.64, 0.86, t));',
+  '  c = mix(c, vec3(1.0, 0.973, 0.863), smoothstep(0.84, 1.0, t));',
   '  return c;',
   '}',
   'void main() {',
@@ -293,123 +295,147 @@
   '  vec2 ip = (frag - uOffset) / uCover.x;',
   '  vec2 uv = ip / vec2(1280.0, 720.0);',
   '  vec2 tuv = clamp(uv, 0.0, 1.0);',
-  '  vec3 photo = texture2D(uPhoto, tuv).rgb;',
   '  float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);',
-  '  photo *= inside;',
+  '  vec3 cool = texture2D(uPhoto, tuv).rgb * inside;',
+  '  vec3 lit = texture2D(uLit, tuv).rgb * inside;',
   '  float fl = uFlame;',
   '  float t = uTime;',
   '  vec2 P = vec2(uv.x * (1280.0 / 720.0), uv.y);',
+  '  float flickN = fbm3(vec2(P.x * 3.4 + t * 0.12, P.y * 4.2 - t * 0.28));',
+  '  float breath = 0.5 + 0.5 * sin(t * 1.55 + flickN * 6.283);',
+  '  float litAmt = mix(0.20, 1.0, smoothstep(0.02, 0.88, fl));',
+  '  litAmt *= 0.90 + 0.10 * breath;',
+  '  litAmt *= 0.94 + 0.06 * uFlick;',
+  '  litAmt = clamp(litAmt, 0.0, 1.0);',
+  '  vec3 photo = mix(cool, lit, litAmt);',
+  '  vec3 inc = max(lit - cool, 0.0);',
+  '  float incLum = dot(inc, vec3(0.55, 0.38, 0.07));',
+  '  vec2 woodC = vec2(0.503 * (1280.0 / 720.0), 0.72);',
+  '  float woodRegion = exp(-pow((P.x - woodC.x) / 0.28, 2.0) - pow((P.y - woodC.y) / 0.16, 2.0));',
+  '  float pulseN = fbm3(vec2(P.x * 9.0 + t * 0.18, P.y * 12.0 - t * 0.42));',
+  '  float pulse = 0.62 + 0.55 * pulseN + 0.18 * (breath - 0.5);',
+  '  float glowAmt = woodRegion * (0.10 + 0.28 * fl) * (pulse - 0.72);',
+  '  photo += inc * glowAmt * vec3(1.05, 0.92, 0.70);',
+  '  photo = clamp(photo, 0.0, 1.0);',
   '  float lum = dot(photo, vec3(0.299, 0.587, 0.114));',
-  '  float warm = photo.r - photo.b;',
-  '  vec2 coalC = vec2(0.503 * (1280.0 / 720.0), 0.812);',
-  '  float coalRegion = exp(-pow((P.x - coalC.x) / 0.25, 2.0) - pow((P.y - coalC.y) / 0.045, 2.0));',
-  '  float emberPix = smoothstep(0.10, 0.45, warm) * smoothstep(0.08, 0.35, photo.r);',
-  '  float coalNoise = fbm4(vec2(P.x * 22.0, P.y * 30.0) + vec2(t * 0.15, -t * 0.08));',
-  '  float coalPulse = 0.5 + 0.5 * sin(t * 1.3 + coalNoise * 9.0);',
-  '  float coalGain = coalRegion * emberPix * (mix(-0.35, 0.55, fl) + 0.35 * (coalPulse - 0.5) + 0.12 * (uFlick - 1.0));',
-  '  photo += photo * coalGain * vec3(1.05, 0.8, 0.55);',
-  '  photo += vec3(1.0, 0.32, 0.06) * coalRegion * (0.04 + 0.10 * fl) * (0.6 + 0.4 * coalPulse) * (1.0 - emberPix);',
-  '  float pileRegion = exp(-pow((P.x - coalC.x) / 0.23, 2.0) - pow((P.y - 0.69) / 0.075, 2.0));',
-  '  float gapGlow = pileRegion * emberPix * (mix(-0.25, 0.7, fl) + 0.25 * (coalPulse - 0.5));',
-  '  photo += photo * gapGlow * vec3(1.0, 0.75, 0.5);',
   '  float mask = texture2D(uMask, tuv).r;',
-  '  float base = 0.735;',
+  '  float base = 0.742;',
   '  float h = base - uv.y;',
   '  float x = P.x - 0.503 * (1280.0 / 720.0);',
-  '  float flameAmt = smoothstep(0.04, 0.30, fl);',
-  '  float heightMax = mix(0.10, 0.40, pow(fl, 0.85));',
-  '  float rise = t * (0.42 + 0.30 * fl);',
-  '  vec2 q = vec2(x * 7.5, h * 5.2 + rise);',
-  '  vec2 w1 = vec2(fbm(q), fbm(q + vec2(5.2, 1.3)));',
-  '  vec2 w2 = vec2(fbm(q + 3.0 * w1 + vec2(1.7, 9.2) + vec2(t * 0.07, 0.0)), fbm(q + 3.0 * w1 + vec2(8.3, 2.8) - vec2(0.0, t * 0.05)));',
-  '  float n = fbm(q + 2.6 * (w2 - 0.5) * 1.6);',
-  '  float sway = (w2.x - 0.5) * 1.4 + (w1.y - 0.5) * 0.6;',
-  '  float dens = -10.0;',
-  '  for (int i = 0; i < 5; i++) {',
+  '  float flameAmt = smoothstep(0.05, 0.26, fl);',
+  '  float heightMax = mix(0.14, 0.46, pow(fl, 0.8));',
+  '  float rise = t * (0.28 + 0.16 * fl);',
+  '  float warp = fbm3(vec2(x * 3.2, h * 1.7 + rise));',
+  '  float warp2 = fbm3(vec2(x * 2.4 + 3.1, h * 1.35 + rise * 0.8 + 2.4));',
+  '  float sway = (warp - 0.5) * 0.16 + (warp2 - 0.5) * 0.08;',
+  '  float xs = x + sway * smoothstep(-0.02, 0.22, h);',
+  '  float ridge = fbm3(vec2(xs * 5.5, rise * 0.55 + 1.7));',
+  '  float ridge2 = fbm3(vec2(xs * 9.0 + 4.0, rise * 0.7));',
+  '  float top = heightMax * (0.50 + 0.62 * ridge + 0.22 * (ridge2 - 0.5));',
+  '  top = max(top, heightMax * 0.28);',
+  '  float sheet = 1.0 - smoothstep(top * 0.42, top, h);',
+  '  sheet *= smoothstep(-0.10, -0.01, h);',
+  '  float span = 0.145 + 0.035 * fl;',
+  '  sheet *= 1.0 - smoothstep(span * 0.62, span, abs(xs));',
+  '  float bodyN = fbm3(vec2(xs * 4.6 + (warp - 0.5) * 1.2, h * 2.0 + rise));',
+  '  sheet *= 0.78 + 0.30 * bodyN;',
+  '  float tongue = 0.0;',
+  '  for (int i = 0; i < 3; i++) {',
   '    float fi = float(i);',
-  '    float cx = (fi - 2.0) * 0.052 + (hash(vec2(fi, 3.0)) - 0.5) * 0.02;',
-  '    float pw = 0.064 + 0.026 * hash(vec2(fi, 7.0));',
-  '    float ph = 0.72 + 0.40 * hash(vec2(fi, 11.0));',
-  '    float breathe = 0.80 + 0.30 * fbm4(vec2(fi * 3.7, t * 0.55));',
-  '    float H = heightMax * ph * breathe;',
-  '    float hn = h / H;',
-  '    hn -= 0.012 * sin(fi * 2.1);',
-  '    float lean = (hash(vec2(fi, 5.0)) - 0.5) * 0.10;',
-  '    float px = x - cx - lean * max(hn, 0.0) - sway * 0.045 * pow(clamp(hn, 0.0, 1.5), 1.35);',
-  '    float prof = pow(clamp(1.0 - hn, 0.0, 1.0), 0.62) * smoothstep(-0.12, 0.06, hn);',
-  '    float ww = pw * (0.55 + 0.45 * prof) * (0.8 + 0.4 * fl);',
-  '    float d = 1.0 - abs(px) / max(ww * (0.35 + 0.65 * prof + 0.25), 0.0001);',
-  '    d -= smoothstep(0.55, 1.05, hn) * 0.55;',
-  '    dens = max(dens, d * (0.75 + 0.25 * prof));',
+  '    float cx = (fi - 1.0) * 0.07 + (ridge - 0.5) * 0.03;',
+  '    float th = heightMax * (0.85 + 0.35 * hash(vec2(fi, 4.0)));',
+  '    float hn = h / max(th, 0.001);',
+  '    float lean = (warp2 - 0.5) * 0.08 * hn + (fi - 1.0) * 0.015;',
+  '    float px = xs - cx - lean;',
+  '    float ww = 0.028 + 0.012 * (1.0 - clamp(hn, 0.0, 1.0));',
+  '    float d = (1.0 - abs(px) / ww) * (1.0 - smoothstep(0.35, 1.05, hn)) * smoothstep(-0.05, 0.08, hn);',
+  '    tongue = max(tongue, d);',
   '  }',
-  '  float hnAll = h / heightMax;',
-  '  float bed = (1.0 - smoothstep(0.10, 0.20, abs(x))) * smoothstep(-0.05, 0.0, h) * (1.0 - smoothstep(0.0, 0.11, h));',
-  '  dens = max(dens, bed * (0.55 + 0.35 * fl));',
-  '  float turb = (n - 0.5) * (0.62 + 1.55 * smoothstep(0.12, 0.95, hnAll));',
-  '  float field = dens + turb - 0.10;',
-  '  float wisp = fbm(vec2(x * 16.0, h * 9.0 + rise * 1.6) + 2.0 * (w2 - 0.5));',
-  '  field -= smoothstep(0.35, 1.1, hnAll) * (0.55 - wisp) * 0.9;',
-  '  field *= smoothstep(-0.10, -0.01, h);',
-  '  field *= 1.0 - smoothstep(1.0, 1.35, hnAll);',
-  '  float flame = smoothstep(0.0, 0.42, field) * flameAmt;',
-  '  flame *= 1.0 - smoothstep(0.16, 0.24, abs(x));',
-  '  float temp = clamp(field * 1.15 + 0.18 - clamp(hnAll, 0.0, 1.0) * 0.42, 0.0, 1.0);',
-  '  temp *= 0.72 + 0.28 * fl;',
-  '  float core = exp(-(x * x) / 0.012 - pow((h - 0.01) / 0.06, 2.0));',
-  '  temp = clamp(temp + core * 0.16 * fl, 0.0, 1.0);',
-  '  vec3 fireCol = fireRamp(temp) * (0.85 + 0.35 * temp);',
-  '  float fireA = flame * (0.55 + 0.45 * smoothstep(0.0, 0.5, field));',
-  '  float lowAmt = (1.0 - smoothstep(0.05, 0.32, fl)) * smoothstep(0.0, 0.06, fl + 0.02);',
-  '  float ln = fbm(vec2(x * 26.0, h * 18.0 + t * 0.85));',
-  '  float lowDens = -4.0;',
+  '  float field = sheet * 0.72 + max(tongue, 0.0) * 0.78 - 0.10;',
+  '  float flame = smoothstep(0.02, 0.42, field) * flameAmt;',
+  '  float hnAll = h / max(heightMax, 0.001);',
+  '  float temp = clamp(0.55 + field * 0.45 - clamp(hnAll, 0.0, 1.0) * 0.42, 0.0, 1.0);',
+  '  temp *= 0.82 + 0.18 * fl;',
+  '  float core = exp(-(xs * xs) / 0.020 - pow((h - 0.01) / 0.07, 2.0));',
+  '  temp = clamp(temp + core * 0.18 * fl, 0.0, 1.0);',
+  '  vec3 fireCol = fireRamp(temp);',
+  '  float fireA = flame * (0.48 + 0.46 * smoothstep(0.05, 0.6, field));',
+  '  float halo = smoothstep(-0.05, 0.45, field) * flameAmt;',
+  '  float gapOpen = smoothstep(0.04, 0.22, incLum);',
+  '  float occ = 1.0 - mask * 0.96;',
+  '  occ *= 1.0 - smoothstep(0.755, 0.785, uv.y);',
+  '  float frontBase = 0.758;',
+  '  float fh = frontBase - uv.y;',
+  '  float fn = fbm3(vec2(x * 4.5, fh * 2.6 + t * 0.42));',
+  '  float frontDens = -2.0;',
   '  for (int j = 0; j < 4; j++) {',
   '    float fj = float(j);',
-  '    float lx = (fj - 1.5) * 0.055 + (hash(vec2(fj, 19.0)) - 0.5) * 0.018;',
-  '    float lhh = 0.045 + 0.035 * hash(vec2(fj, 23.0));',
-  '    float lhn = (h + 0.01) / lhh;',
-  '    float lpx = x - lx - (ln - 0.5) * 0.035 * clamp(lhn, 0.0, 1.4);',
-  '    float lw = 0.012 + 0.006 * hash(vec2(fj, 29.0));',
+  '    float lx = (fj - 1.5) * 0.055 + (hash(vec2(fj, 19.0)) - 0.5) * 0.02;',
+  '    float lhh = mix(0.09, 0.22, fl) * (0.80 + 0.36 * hash(vec2(fj, 23.0)));',
+  '    lhh *= 0.85 + 0.25 * fbm3(vec2(fj * 2.1, t * 0.38));',
+  '    float lhn = fh / max(lhh, 0.001);',
+  '    float curl = (fn - 0.5) * 0.22 * clamp(lhn, 0.0, 1.3) + (hash(vec2(fj, 41.0)) - 0.42) * 0.16 * lhn;',
+  '    float lpx = x - lx - curl;',
+  '    float lw = 0.013 + 0.006 * hash(vec2(fj, 29.0));',
+  '    lw *= 1.15 - 0.45 * clamp(lhn, 0.0, 1.0);',
+  '    float ld = 1.0 - abs(lpx) / max(lw, 0.0001);',
+  '    ld -= smoothstep(0.40, 1.02, lhn) * 1.05;',
+  '    ld -= (1.0 - smoothstep(-0.02, 0.16, lhn)) * 0.85;',
+  '    frontDens = max(frontDens, ld);',
+  '  }',
+  '  float ffield = frontDens + (fn - 0.5) * 0.28 - 0.02;',
+  '  float frontFlame = smoothstep(0.0, 0.42, ffield) * smoothstep(0.18, 0.46, fl);',
+  '  frontFlame *= 1.0 - smoothstep(0.14, 0.21, abs(x));',
+  '  frontFlame *= smoothstep(-0.03, 0.01, fh) * (1.0 - smoothstep(0.16, 0.26, fh));',
+  '  float ftemp = clamp(0.48 + ffield * 0.45 - clamp(fh / 0.14, 0.0, 1.0) * 0.22, 0.0, 0.92);',
+  '  vec3 frontCol = fireRamp(ftemp);',
+  '  float contact = exp(-pow((uv.y - 0.742) / 0.010, 2.0)) * (1.0 - smoothstep(0.11, 0.19, abs(x)));',
+  '  contact *= smoothstep(0.16, 0.45, fl) * (0.25 + 0.55 * frontFlame);',
+  '  vec3 gasCol = mix(vec3(0.55, 0.68, 0.95), vec3(1.0, 0.84, 0.42), 0.72);',
+  '  float lowAmt = (1.0 - smoothstep(0.08, 0.34, fl)) * smoothstep(0.0, 0.05, fl + 0.02);',
+  '  float ln = fbm3(vec2(x * 14.0, h * 8.0 + t * 0.7));',
+  '  float lowDens = -3.0;',
+  '  for (int j = 0; j < 4; j++) {',
+  '    float fj = float(j);',
+  '    float lx = (fj - 1.5) * 0.050 + (hash(vec2(fj, 19.0)) - 0.5) * 0.016;',
+  '    float lhh = 0.040 + 0.030 * hash(vec2(fj, 23.0));',
+  '    float lhn = (h + 0.02) / lhh;',
+  '    float lpx = x - lx - (ln - 0.5) * 0.028 * clamp(lhn, 0.0, 1.4);',
+  '    float lw = 0.014 + 0.006 * hash(vec2(fj, 29.0));',
   '    float ld = 1.0 - abs(lpx) / lw;',
-  '    ld -= smoothstep(0.45, 1.05, lhn) * 1.6;',
-  '    ld -= (1.0 - smoothstep(-0.05, 0.12, lhn)) * 1.8;',
+  '    ld -= smoothstep(0.45, 1.05, lhn) * 1.4;',
+  '    ld -= (1.0 - smoothstep(-0.05, 0.12, lhn)) * 1.6;',
   '    lowDens = max(lowDens, ld);',
   '  }',
-  '  float lfield = lowDens + (ln - 0.5) * 0.85 - 0.18;',
-  '  float lowFlame = smoothstep(0.0, 0.32, lfield) * lowAmt;',
+  '  float lowFlame = smoothstep(0.0, 0.34, lowDens + (ln - 0.5) * 0.45 - 0.12) * lowAmt;',
   '  lowFlame *= 1.0 - smoothstep(0.13, 0.19, abs(x));',
-  '  lowFlame *= smoothstep(-0.005, 0.02, h) * (1.0 - smoothstep(0.07, 0.12, h));',
-  '  vec3 lowCol = mix(vec3(0.25, 0.35, 0.9), vec3(1.0, 0.55, 0.12), smoothstep(0.0, 0.5, ln + clamp(h / 0.07, 0.0, 1.0) * 0.2));',
-  '  float sh = h - heightMax * 0.55;',
-  '  vec2 sq = vec2(x * 6.0 + (fbm4(vec2(x * 3.0, h * 2.0 + t * 0.2)) - 0.5) * 1.5, h * 3.0 + t * 0.22);',
-  '  float sn = fbm4(sq);',
-  '  float smokeMask = smoothstep(0.0, 0.12, sh) * (1.0 - smoothstep(0.18, 0.42, h)) * exp(-(x * x) / 0.03);',
-  '  float smoke = smoothstep(0.42, 0.75, sn) * smokeMask * (0.10 + 0.16 * fl);',
-  '  float occ = 1.0 - mask * 0.92;',
-  '  occ *= 1.0 - smoothstep(0.765, 0.79, uv.y);',
+  '  vec3 lowCol = mix(vec3(0.85, 0.32, 0.06), vec3(1.0, 0.72, 0.28), smoothstep(0.15, 0.7, ln));',
+  '  float sh = h - heightMax * 0.62;',
+  '  float sn = fbm3(vec2(x * 4.0, h * 2.2 + t * 0.18));',
+  '  float smokeMask = smoothstep(0.0, 0.12, sh) * (1.0 - smoothstep(0.16, 0.40, h)) * exp(-(x * x) / 0.028);',
+  '  float smoke = smoothstep(0.48, 0.78, sn) * smokeMask * (0.05 + 0.08 * fl);',
   '  vec3 col = photo;',
-  '  col = mix(col, col * 0.85 + vec3(0.20, 0.17, 0.15), smoke * (1.0 - mask * 0.5));',
-  '  vec3 fireAdd = fireCol * fireA * occ;',
-  '  col = col + fireAdd * (1.0 - col * 0.35);',
-  '  col += lowCol * lowFlame * 0.85 * (1.0 - mask * 0.88) * (1.0 - smoothstep(0.735, 0.755, uv.y));',
-  '  vec2 lightC = vec2(0.503 * (1280.0 / 720.0), 0.70 - 0.06 * fl);',
+  '  col = mix(col, col * 0.88 + vec3(0.16, 0.13, 0.11), smoke * (1.0 - mask * 0.4));',
+  '  vec3 backAdd = fireCol * fireA * occ;',
+  '  col = col + backAdd * (1.0 - col * 0.22);',
+  '  col += vec3(1.0, 0.62, 0.22) * halo * occ * 0.16 * (1.0 - lum * 0.35);',
+  '  float frontA = frontFlame * (0.46 + 0.26 * smoothstep(0.0, 0.55, ffield));',
+  '  col = col + frontCol * frontA * (1.0 - col * 0.18);',
+  '  col += vec3(1.0, 0.70, 0.28) * frontFlame * 0.05;',
+  '  col += gasCol * contact * 0.28;',
+  '  col += lowCol * lowFlame * 0.72 * (1.0 - mask * 0.55);',
+  '  vec2 lightC = vec2(0.503 * (1280.0 / 720.0), 0.70 - 0.04 * fl);',
   '  float dist = length(P - lightC);',
-  '  float flick = uFlick;',
-  '  float strength = (0.05 + 0.55 * pow(fl, 0.9)) * flick;',
+  '  float strength = (0.03 + 0.22 * pow(fl, 0.9)) * uFlick * (1.0 - 0.45 * litAmt);',
   '  float fall = exp(-dist * dist * 8.0);',
-  '  float fall2 = exp(-dist * 4.2);',
-  '  float light = (fall * 0.82 + fall2 * 0.18) * strength;',
-  '  float lmod = 0.85 + 0.3 * fbm4(vec2(P.x * 3.0 + t * 0.1, P.y * 3.0 + t * 0.35));',
-  '  light *= lmod;',
-  '  vec3 warmTint = vec3(1.0, 0.52, 0.20);',
-  '  col += col * warmTint * light * 0.72;',
-  '  col += warmTint * light * 0.010 * (1.0 - lum);',
-  '  float inOpening = step(0.285, uv.x) * step(uv.x, 0.738) * step(0.275, uv.y) * step(uv.y, 0.865);',
-  '  col += warmTint * inOpening * exp(-dist * dist * 11.0) * strength * 0.025;',
-  '  col *= 0.985 + 0.015 * flick;',
+  '  float light = fall * strength;',
+  '  vec3 warmTint = vec3(1.0, 0.55, 0.22);',
+  '  col += col * warmTint * light * 0.45;',
+  '  col *= 0.988 + 0.012 * uFlick;',
   '  gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);',
   '}'].join('\n');
 
-  let prog = null, U = {}, texPhoto = null, texMask = null, photoReady = false;
+  let prog = null, U = {}, texPhoto = null, texMask = null, texLit = null, photoReady = false, litReady = false;
 
   function compile(type, src) {
     const s = gl.createShader(type);
@@ -438,7 +464,7 @@
     const loc = gl.getAttribLocation(prog, 'aPos');
     gl.enableVertexAttribArray(loc);
     gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
-    for (const n of ['uPhoto', 'uMask', 'uRes', 'uCover', 'uOffset', 'uTime', 'uFlame', 'uFlick']) U[n] = gl.getUniformLocation(prog, n);
+    for (const n of ['uPhoto', 'uMask', 'uLit', 'uRes', 'uCover', 'uOffset', 'uTime', 'uFlame', 'uFlick']) U[n] = gl.getUniformLocation(prog, n);
 
     function makeTex(unit) {
       const tx = gl.createTexture();
@@ -452,17 +478,22 @@
     }
     texPhoto = makeTex(0);
     texMask = makeTex(1);
+    texLit = makeTex(2);
     gl.uniform1i(U.uPhoto, 0);
     gl.uniform1i(U.uMask, 1);
+    gl.uniform1i(U.uLit, 2);
 
     const maskCanvas = buildLogMask();
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, texMask);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, maskCanvas);
-    // placeholder photo until loaded
+    // placeholder photos until loaded
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D, texPhoto);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([8, 5, 4, 255]));
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D, texLit);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([8, 5, 4, 255]));
 
     const upload = () => {
@@ -476,6 +507,17 @@
     };
     if (hearthImg.complete && hearthImg.naturalWidth) upload();
     else hearthImg.addEventListener('load', upload);
+    const uploadLit = () => {
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, texLit);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      try {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, hearthLitImg);
+        litReady = true;
+      } catch (e) { litReady = false; }
+    };
+    if (hearthLitImg.complete && hearthLitImg.naturalWidth) uploadLit();
+    else hearthLitImg.addEventListener('load', uploadLit);
     return true;
   }
 
@@ -640,6 +682,7 @@
     gl.useProgram(prog);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, texPhoto);
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, texMask);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, texLit);
     gl.uniform2f(U.uRes, glCanvas.width, glCanvas.height);
     gl.uniform2f(U.uCover, cover.s * DPR, 0);
     gl.uniform2f(U.uOffset, cover.ox * DPR, cover.oy * DPR);
@@ -936,6 +979,7 @@
     get hudVisible() { return hudVisible; },
     get webgl() { return useGL; },
     get photoReady() { return photoReady; },
+    get litReady() { return litReady; },
     counts() { return { embers: embers.length, snow: snow.length }; }
   };
 })();
